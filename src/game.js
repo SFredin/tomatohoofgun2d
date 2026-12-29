@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { createTopDownStage } from "./stage.js";
+import { WAVE_ENEMY_COUNTS, WAVE_DELAY_MS, waveEdges } from "./waves.js";
 
 // Top-down 2D game: a red tomato that moves in four directions with WASD (arrows also work)
 // and fires in the direction it is currently moving.
@@ -54,10 +55,12 @@ class Main extends Phaser.Scene {
     // Bandit cactuses: enemies that enter from the edges of the map
     // and chase the tomato.
     this.enemySpeed = 120; // pixels per second
+    // Waves: the stage has 5 waves with enemy counts 4, 5, 6, 7 and 10.
+    // Wave 1 is unchanged from before (4 enemies, one per edge).
+    this.wave = 0; // index of the current wave
+    this.waveStartPending = false; // a next-wave start is already scheduled
     this.enemies = [];
-    for (const side of ["left", "right", "top", "bottom"]) {
-      this.enemies.push(this.createBandit(side));
-    }
+    this.spawnWave(this.wave);
 
     // Score state: each enemy killed gives 100 points.
     this.score = 0;
@@ -202,6 +205,15 @@ class Main extends Phaser.Scene {
     this.restartHint.setVisible(true);
   }
 
+  // Spawns all enemies for the given wave. Each wave's enemies enter
+  // from the map edges (see waveEdges in waves.js).
+  spawnWave(waveIndex) {
+    this.enemies = [];
+    for (const side of waveEdges(waveIndex)) {
+      this.enemies.push(this.createBandit(side));
+    }
+  }
+
   // Creates a bandit cactus at the given map edge and returns its update state.
   // The cactus is drawn as green columns plus a cowboy hat (brown brim and dome).
   // The enemy does not move on its own: update() makes it chase the tomato.
@@ -264,6 +276,21 @@ class Main extends Phaser.Scene {
       this.restartGame();
     }
     this.rHeld = this.keys.R.isDown;
+
+    // When the current wave's enemies are all gone and there is a
+    // next wave, start it WAVE_DELAY_MS later.
+    if (
+      this.enemies.length === 0 &&
+      this.wave < WAVE_ENEMY_COUNTS.length - 1 &&
+      !this.waveStartPending
+    ) {
+      this.waveStartPending = true;
+      this.time.delayedCall(WAVE_DELAY_MS, () => {
+        this.waveStartPending = false;
+        this.wave += 1;
+        this.spawnWave(this.wave);
+      });
+    }
 
     // Build the desired direction from the pressed keys and remember it as the facing.
     let dx = 0;

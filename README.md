@@ -5,9 +5,14 @@ player is a red tomato that moves in four directions using **WASD** (arrow
 keys also work). Press **SPACE** to fire bullets, which travel in the
 direction the tomato is currently moving.
 
-Four bandit cactuses also enter from the edges of the map (left, right,
-top, bottom); each one is a green cactus wearing a brown cowboy hat.
-They chase the tomato. Each enemy can be shot by the tomato's bullets:
+The stage is divided into 5 waves: wave 1 has 4 enemies, wave 2 has 5,
+wave 3 has 6, wave 4 has 7 and wave 5 has 10. Each wave's enemies enter
+from the edges of the map (left, right, top, bottom, cycling); each one
+is a green cactus wearing a brown cowboy hat. They chase the tomato.
+A wave is completed once all its enemies are destroyed; the game then
+waits 1 second and starts the next wave.
+
+Each enemy can be shot by the tomato's bullets:
 it survives 3 hits and then explodes. If an enemy touches the tomato,
 the tomato dies and the game is over. A **RESTART** button appears in the
 middle of the screen (a dark button labeled "RESTART" with a `[R]`
@@ -38,6 +43,8 @@ Other commands:
   circle (with a green stem and leaf that follow the player), and WASD/arrow
   key movement with smooth velocity easing. Bullets are fired in the
   direction the tomato is currently moving.
+- `src/waves.js` — wave definitions: enemy counts per wave (4, 5, 6, 7, 10)
+  and the edges from which each wave's enemies enter.
 - `src/stage.js` — builds a top-down desert stage (full-screen sand
   ground, mesa hills, dunes, fence, cacti and rocks) as a canvas.
 # tomatohoofgun2d
