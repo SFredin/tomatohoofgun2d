@@ -1,0 +1,20 @@
+{
+  "name": "tomatohoofgun2d",
+  "version": "1.0.0",
+  "main": "index.html",
+  "scripts": {
+    "start": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "Top-down 2D game with a red tomato controlled by WASD",
+  "dependencies": {
+    "phaser": "^4.3.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6"
+  }
+}

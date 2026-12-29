@@ -1,0 +1,459 @@
+import Phaser from "phaser";
+import { createTopDownStage } from "./stage.js";
+
+// Top-down 2D game: a red tomato that moves in four directions with WASD (arrows also work)
+// and fires in the direction it is currently moving.
+
+class Main extends Phaser.Scene {
+  constructor() {
+    super("Main");
+  }
+
+  create() {
+    const width = this.scale.width;
+    const height = this.scale.height;
+
+    // Top-down desert stage background (full-screen ground, no sky/horizon), built as a canvas image.
+    // Remove any previous stage texture so the scene can re-add it (e.g. after a restart).
+    this.textures.removeKey("topDownStage");
+    const stageCanvas = createTopDownStage(width, height);
+    this.textures.addCanvas("topDownStage", stageCanvas);
+    const stage = this.add.image(0, 0, "topDownStage");
+    stage.setOrigin(0, 0); // anchor at the top-left so the stage covers the full canvas
+    stage.setDepth(-1); // behind the tomato and its details
+
+    // The player: a red circle (tomato body).
+    const tomato = this.add.circle(width / 2, height / 2, 24, 0xe74c3c);
+    this.physics.add.existing(tomato);
+    this.player = tomato;
+    if (this.player.body) {
+      this.player.body.setCollideWorldBounds(true);
+    }
+
+    // Simple green stem on top of the tomato (geometric shape placeholder).
+    this.stem = this.add.rectangle(width / 2, height / 2 - 30, 6, 14, 0x27ae60);
+
+    // Simple green leaf on the side of the tomato.
+    this.leaf = this.add.rectangle(
+      width / 2 + 26,
+      height / 2 - 2,
+      14,
+      6,
+      0x2ecc71,
+    );
+
+    // Crude gun attached to the tomato (body, barrel, grip).
+    // The parts are stored with offsets relative to the tomato anchor;
+    // update() rotates and re-positions them around the tomato each frame.
+    this.gunParts = this.createGun(width / 2, height / 2);
+    this.gunAngle = 0; // current gun rotation (radians)
+
+    // Keep the player inside the world.
+    this.physics.world.setBounds(0, 0, width, height);
+
+    // Bandit cactuses: enemies that enter from the edges of the map
+    // and chase the tomato.
+    this.enemySpeed = 120; // pixels per second
+    this.enemies = [];
+    for (const side of ["left", "right", "top", "bottom"]) {
+      this.enemies.push(this.createBandit(side));
+    }
+
+    // Score state: each enemy killed gives 100 points.
+    this.score = 0;
+    // Score counter in the bottom-left corner of the game screen.
+    // Origin (0, 1) anchors the text's bottom-left corner at (24, height - 24).
+    this.scoreText = this.add
+      .text(24, height - 24, "Score: 0", {
+        color: "#ffffff",
+        fontSize: 24,
+        fontFamily: "monospace",
+      })
+      .setOrigin(0, 1)
+      .setDepth(5);
+
+    // WASD plus arrow keys, plus SPACE to fire a bullet.
+    this.keys = this.input.keyboard.addKeys({
+      W: Phaser.Input.Keyboard.KeyCodes.W,
+      A: Phaser.Input.Keyboard.KeyCodes.A,
+      S: Phaser.Input.Keyboard.KeyCodes.S,
+      D: Phaser.Input.Keyboard.KeyCodes.D,
+      LEFT: Phaser.Input.Keyboard.KeyCodes.LEFT,
+      RIGHT: Phaser.Input.Keyboard.KeyCodes.RIGHT,
+      UP: Phaser.Input.Keyboard.KeyCodes.UP,
+      DOWN: Phaser.Input.Keyboard.KeyCodes.DOWN,
+      SPACE: Phaser.Input.Keyboard.KeyCodes.SPACE,
+      R: Phaser.Input.Keyboard.KeyCodes.R,
+    });
+    // Prevent arrow keys from scrolling the page.
+    this.input.keyboard.addCapture([
+      Phaser.Input.Keyboard.KeyCodes.LEFT,
+      Phaser.Input.Keyboard.KeyCodes.RIGHT,
+      Phaser.Input.Keyboard.KeyCodes.UP,
+      Phaser.Input.Keyboard.KeyCodes.DOWN,
+    ]);
+
+    // Movement settings.
+    this.speed = 320; // pixels per second
+    this.smooth = 0.25; // how quickly velocity eases toward the target
+
+    // Firing settings.
+    this.bulletSpeed = 400; // pixels per second
+    this.bullets = []; // active bullet game objects
+    this.spaceHeld = false; // tracks the space key state for edge detection
+    this.facing = { x: 1, y: 0 }; // current fire direction (defaults to right)
+
+    // Game over state (e.g. the tomato is killed by an enemy).
+    this.gameOver = false;
+    this.rHeld = false; // tracks the R key state for edge detection
+
+    // Restart button: hidden during play, shown on game over.
+    // A dark rectangle is the clickable button; the label and [R] hint
+    // are drawn on top of it.
+    const btnW = 240;
+    const btnH = 96;
+    this.restartButton = this.add
+      .rectangle(width / 2, height / 2, btnW, btnH, 0x2d2d2d)
+      .setOrigin(0.5)
+      .setDepth(10)
+      .setVisible(false);
+    this.restartButton.setStrokeStyle(2, 0xaaaaaa);
+    this.restartButton.setInteractive();
+    this.restartButton.on("pointerdown", () => this.restartGame());
+    this.restartLabel = this.add
+      .text(width / 2, height / 2 - 16, "RESTART")
+      .setOrigin(0.5)
+      .setDepth(11)
+      .setStyle({ color: "#ffffff", fontSize: 32, fontFamily: "monospace" });
+    this.restartHint = this.add
+      .text(width / 2, height / 2 + 34, "[R]", {
+        color: "#cccccc",
+        fontSize: 18,
+        fontFamily: "monospace",
+      })
+      .setOrigin(0.5)
+      .setDepth(11);
+    this.restartLabel.setVisible(false);
+    this.restartHint.setVisible(false);
+  }
+
+  // Creates a very crude gun around the given anchor point.
+  // Parts are stored with offsets relative to the anchor; update()
+  // rotates them and re-positions them around the tomato each frame
+  // so the barrel points along the tomato's facing direction.
+  createGun(anchorX, anchorY) {
+    const parts = [];
+    // Gun body, centered on the tomato.
+    const body = this.add.rectangle(anchorX, anchorY, 18, 14, 0x54606d);
+    parts.push({ obj: body, ox: 0, oy: 0 });
+    // Barrel, to the right of the body (points "forward" before rotation).
+    const barrel = this.add.rectangle(anchorX + 26, anchorY, 16, 8, 0x2f3b44);
+    parts.push({ obj: barrel, ox: 26, oy: 0 });
+    // Grip, below the body.
+    const grip = this.add.rectangle(anchorX, anchorY + 14, 8, 16, 0x2f3b44);
+    parts.push({ obj: grip, ox: 0, oy: 14 });
+    return parts;
+  }
+
+  // Instantly reloads the game: restart the scene, which re-runs create()
+  // and rebuilds the stage, tomato, enemies and state from scratch.
+  restartGame() {
+    this.scene.restart();
+  }
+
+  // Destroys an enemy (its cactus and cowboy hat parts) and removes it from the list.
+  // Each killed enemy is worth 100 points.
+  destroyEnemy(enemy) {
+    for (const p of enemy.parts) {
+      p.obj.destroy();
+    }
+    const idx = this.enemies.indexOf(enemy);
+    if (idx >= 0) {
+      this.enemies.splice(idx, 1);
+    }
+    // Award the kill: 100 points per enemy.
+    this.score = (this.score || 0) + 100;
+    if (this.scoreText) {
+      this.scoreText.setText('Score: ' + this.score);
+    }
+  }
+
+  // Kills the tomato; the game is over.
+  killPlayer() {
+    this.gameOver = true;
+    if (this.player) {
+      this.player.destroy();
+    }
+    if (this.stem) {
+      this.stem.destroy();
+    }
+    if (this.leaf) {
+      this.leaf.destroy();
+    }
+    if (this.gunParts) {
+      for (const p of this.gunParts) {
+        p.obj.destroy();
+      }
+      this.gunParts = null;
+    }
+    // Show the RESTART button in the middle of the screen.
+    this.restartButton.setVisible(true);
+    this.restartLabel.setVisible(true);
+    this.restartHint.setVisible(true);
+  }
+
+  // Creates a bandit cactus at the given map edge and returns its update state.
+  // The cactus is drawn as green columns plus a cowboy hat (brown brim and dome).
+  // The enemy does not move on its own: update() makes it chase the tomato.
+  createBandit(side) {
+    const width = this.scale.width;
+    const height = this.scale.height;
+    let x;
+    let y;
+    if (side === "left") {
+      x = 0;
+      y = Math.random() * (height - 60);
+    } else if (side === "right") {
+      x = width;
+      y = Math.random() * (height - 60);
+    } else if (side === "top") {
+      x = Math.random() * (width - 60);
+      y = 0;
+    } else {
+      x = Math.random() * (width - 60);
+      y = height;
+    }
+
+    // Visual parts, stored with offsets relative to the enemy's anchor point.
+    const parts = [];
+    // Three green cactus columns.
+    for (let i = -1; i <= 1; i++) {
+      const col = this.add.rectangle(x + i * 12, y - 20, 8, 44, 0x3e7d3a);
+      parts.push({ obj: col, ox: i * 12, oy: -20 });
+    }
+    // Cowboy hat: a wide brim and a dome on top of the cactus.
+    const brim = this.add.rectangle(x, y - 48, 24, 8, 0xb5651d);
+    const dome = this.add.rectangle(x, y - 58, 12, 14, 0xb5651d);
+    parts.push({ obj: brim, ox: 0, oy: -48 });
+    parts.push({ obj: dome, ox: 0, oy: -58 });
+
+    return { x, y, parts, health: 3 };
+  }
+
+  fire() {
+    // Fire a bullet from the tomato's current position, in the current facing direction.
+    if (!this.player) return;
+    const startX = this.player.x;
+    const startY = this.player.y;
+    const bullet = this.add.circle(startX, startY, 8, 0xffeb3b);
+    this.physics.add.existing(bullet);
+    // The bullet travels along the facing vector (normalized for diagonal directions).
+    const len = Math.hypot(this.facing.x, this.facing.y) || 1;
+    if (bullet.body) {
+      bullet.body.setVelocity(
+        (this.facing.x / len) * this.bulletSpeed,
+        (this.facing.y / len) * this.bulletSpeed,
+      );
+    }
+    this.bullets.push(bullet);
+  }
+
+  update() {
+    // Restart shortcut: pressing R while the game is over restarts the game.
+    if (this.keys.R.isDown && !this.rHeld && this.gameOver) {
+      this.restartGame();
+    }
+    this.rHeld = this.keys.R.isDown;
+
+    // Build the desired direction from the pressed keys and remember it as the facing.
+    let dx = 0;
+    let dy = 0;
+    if (this.keys.W.isDown || this.keys.UP.isDown) dy -= 1;
+    if (this.keys.S.isDown || this.keys.DOWN.isDown) dy += 1;
+    if (this.keys.D.isDown || this.keys.RIGHT.isDown) dx += 1;
+    if (this.keys.A.isDown || this.keys.LEFT.isDown) dx -= 1;
+    if (dx !== 0 || dy !== 0) {
+      this.facing = { x: dx, y: dy };
+    } else {
+      // No direction key: keep the facing aligned with the tomato's
+      // current velocity so the gun shows which way it is heading.
+      const body = this.player ? this.player.body : null;
+      if (body) {
+        if (Math.abs(body.velocity.x) > Math.abs(body.velocity.y)) {
+          this.facing = { x: Math.sign(body.velocity.x) || 1, y: 0 };
+        } else if (Math.abs(body.velocity.y) > Math.abs(body.velocity.x)) {
+          this.facing = { x: 0, y: Math.sign(body.velocity.y) || -1 };
+        }
+      }
+    }
+
+    // Fire while the space key is just pressed.
+    if (this.keys.SPACE.isDown && !this.spaceHeld) {
+      this.fire();
+    }
+    this.spaceHeld = this.keys.SPACE.isDown;
+
+    // Clean up bullets that have left the world, and consume bullets
+    // that hit an enemy (each enemy survives 3 hits, then explodes).
+    if (this.bullets.length > 0) {
+      this.bullets = this.bullets.filter((b) => {
+        const p = b.body ? b.body.position : b.position;
+        if (
+          p.x <= -100 ||
+          p.x >= this.scale.width + 100 ||
+          p.y <= -100 ||
+          p.y >= this.scale.height + 100
+        ) {
+          b.destroy();
+          return false;
+        }
+        for (let i = this.enemies.length - 1; i >= 0; i--) {
+          const e = this.enemies[i];
+          // Bullet radius (8) + enemy bounding radius (~37).
+          if (Math.hypot(p.x - e.x, p.y - e.y) < 45) {
+            b.destroy();
+            e.health -= 1;
+            if (e.health <= 0) {
+              this.destroyEnemy(e);
+            }
+            return false;
+          }
+        }
+        return true;
+      });
+    }
+
+    // Enemies touching the tomato kill it.
+    // (enemy bounding radius ~37 + tomato radius 24)
+    if (!this.gameOver && this.player) {
+      for (const e of this.enemies) {
+        if (Math.hypot(this.player.x - e.x, this.player.y - e.y) < 61) {
+          this.killPlayer();
+          break;
+        }
+      }
+    }
+
+    // Move the bandit cactuses: they home in on the tomato.
+    const dt = this.time.delta || 1 / 60;
+    for (const enemy of this.enemies) {
+      if (this.player && !this.gameOver) {
+        // Move the enemy toward the tomato's position.
+        const dx = this.player.x - enemy.x;
+        const dy = this.player.y - enemy.y;
+        const len = Math.hypot(dx, dy) || 1;
+        enemy.x += (dx / len) * this.enemySpeed * dt;
+        enemy.y += (dy / len) * this.enemySpeed * dt;
+      }
+      // Keep the enemy inside the world bounds.
+      if (enemy.x < 0) enemy.x = 0;
+      if (enemy.x > this.scale.width) enemy.x = this.scale.width;
+      if (enemy.y < 0) enemy.y = 0;
+      if (enemy.y > this.scale.height) enemy.y = this.scale.height;
+      // Reposition the cactus parts relative to the enemy's anchor point.
+      for (const p of enemy.parts) {
+        p.obj.setPosition(enemy.x + p.ox, enemy.y + p.oy);
+      }
+    }
+
+    // Keep the tomato details attached to the player.
+    if (this.player && !this.gameOver) {
+      this.stem.setPosition(this.player.x, this.player.y - 30);
+      this.leaf.setPosition(this.player.x + 26, this.player.y - 2);
+    }
+
+    // Rotate and move the gun so it follows the tomato's facing
+    // direction: each part's offset is rotated around the tomato
+    // anchor and the parts themselves are rotated to match.
+    if (this.player && !this.gameOver && this.gunParts) {
+      // Target rotation from the facing direction.
+      const targetAngle = Math.atan2(this.facing.y, this.facing.x) || 0;
+      // Ease the current angle toward the target (smooth turning).
+      const dt = this.time.delta || 1 / 60;
+      const ease = 1 - Math.exp(-dt * 14);
+      this.gunAngle += (targetAngle - this.gunAngle) * ease;
+      const cosA = Math.cos(this.gunAngle);
+      const sinA = Math.sin(this.gunAngle);
+      for (const p of this.gunParts) {
+        // Rotate the part's offset around the tomato's anchor.
+        const dx = p.ox * cosA - p.oy * sinA;
+        const dy = p.ox * sinA + p.oy * cosA;
+        p.obj.setPosition(this.player.x + dx, this.player.y + dy);
+        p.obj.setRotation(this.gunAngle);
+      }
+    }
+
+    // Ease the current velocity toward the desired velocity for smooth movement.
+    const body = this.player.body;
+    if (!body) return;
+
+    const targetVx = dx * this.speed;
+    const targetVy = dy * this.speed;
+
+    let vx = body.velocity.x;
+    let vy = body.velocity.y;
+
+    // Damp the velocity toward the target.
+    vx += (targetVx - vx) * this.smooth;
+    vy += (targetVy - vy) * this.smooth;
+
+    // Clamp so the velocity never exceeds the speed in any direction.
+    const len = Math.hypot(vx, vy);
+    if (len > this.speed) {
+      vx = (vx / len) * this.speed;
+      vy = (vy / len) * this.speed;
+    }
+
+    body.setVelocity(vx, vy);
+  }
+}
+
+// Title screen: shows the game title and a "Start game" button.
+class Title extends Phaser.Scene {
+  constructor() {
+    super("Title");
+  }
+
+  create() {
+    const width = this.scale.width;
+    const height = this.scale.height;
+
+    // Title text.
+    this.add
+      .text(width / 2, height / 2 - 60, "Tomato hoof gun")
+      .setOrigin(0.5)
+      .setStyle({ color: "#ffffff", fontSize: 48, fontFamily: "monospace" });
+
+    // Start game button: a dark rectangle with a label, centered on the screen.
+    const btnW = 240;
+    const btnH = 80;
+    const button = this.add
+      .rectangle(width / 2, height / 2, btnW, btnH, 0x2d2d2d)
+      .setOrigin(0.5)
+      .setDepth(10)
+      .setStrokeStyle(2, 0xaaaaaa);
+    button.setInteractive();
+    button.on("pointerdown", () => this.scene.start("Main"));
+
+    const label = this.add
+      .text(width / 2, height / 2, "Start game")
+      .setOrigin(0.5)
+      .setDepth(11)
+      .setStyle({ color: "#ffffff", fontSize: 32, fontFamily: "monospace" });
+  }
+}
+
+const config = {
+  type: Phaser.AUTO,
+  width: window.innerWidth,
+  height: window.innerHeight,
+  scene: [Title, Main],
+  physics: {
+    default: "arcade",
+  },
+};
+
+window.Main = Main;
+
+const game = new Phaser.Game(config);
+window.game = game;
