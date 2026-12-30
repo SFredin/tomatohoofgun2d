@@ -1,11 +1,11 @@
 import Phaser from "phaser";
-import { createTopDownStage } from "./stage.js";
 import {
-  WAVE_ENEMY_COUNTS,
-  WAVE_DELAY_MS,
-  waveEdges,
-  isStageCleared,
-} from "./waves.js";
+  getCurrentStageId,
+  getStage,
+  setCurrentStageId,
+  getNextStageId,
+} from "./stages/index.js";
+import { stageWaveEdges } from "./stages/stage.js";
 
 // Top-down 2D game: a red tomato that moves in four directions with WASD (arrows also work)
 // and fires in the direction it is currently moving.
@@ -19,17 +19,22 @@ class Main extends Phaser.Scene {
     const width = this.scale.width;
     const height = this.scale.height;
 
+    // Current Stage (from the Stage manager) provides the stage
+    // visuals and the Player's start.
+    const stageDef = getStage(getCurrentStageId());
+    this.stage = stageDef;
     // Top-down desert stage background (full-screen ground, no sky/horizon), built as a canvas image.
     // Remove any previous stage texture so the scene can re-add it (e.g. after a restart).
     this.textures.removeKey("topDownStage");
-    const stageCanvas = createTopDownStage(width, height);
+    const stageCanvas = stageDef.visuals(width, height);
     this.textures.addCanvas("topDownStage", stageCanvas);
     const stage = this.add.image(0, 0, "topDownStage");
     stage.setOrigin(0, 0); // anchor at the top-left so the stage covers the full canvas
     stage.setDepth(-1); // behind the tomato and its details
 
-    // The player: a red circle (tomato body).
-    const tomato = this.add.circle(width / 2, height / 2, 24, 0xe74c3c);
+    // The player: a red circle (tomato body), at the Stage's start.
+    const start = stageDef.playerStart;
+    const tomato = this.add.circle(start.x * width, start.y * height, 24, 0xe74c3c);
     this.physics.add.existing(tomato);
     this.player = tomato;
     if (this.player.body) {
@@ -37,12 +42,12 @@ class Main extends Phaser.Scene {
     }
 
     // Simple green stem on top of the tomato (geometric shape placeholder).
-    this.stem = this.add.rectangle(width / 2, height / 2 - 30, 6, 14, 0x27ae60);
+    this.stem = this.add.rectangle(tomato.x, tomato.y - 30, 6, 14, 0x27ae60);
 
     // Simple green leaf on the side of the tomato.
     this.leaf = this.add.rectangle(
-      width / 2 + 26,
-      height / 2 - 2,
+      tomato.x + 26,
+      tomato.y - 2,
       14,
       6,
       0x2ecc71,
@@ -51,7 +56,7 @@ class Main extends Phaser.Scene {
     // Crude gun attached to the tomato (body, barrel, grip).
     // The parts are stored with offsets relative to the tomato anchor;
     // update() rotates and re-positions them around the tomato each frame.
-    this.gunParts = this.createGun(width / 2, height / 2);
+    this.gunParts = this.createGun(start.x * width, start.y * height);
     this.gunAngle = 0; // current gun rotation (radians)
 
     // Keep the player inside the world.
@@ -60,8 +65,7 @@ class Main extends Phaser.Scene {
     // Bandit cactuses: enemies that enter from the edges of the map
     // and chase the tomato.
     this.enemySpeed = 120; // pixels per second
-    // Waves: the stage has 5 waves with enemy counts 4, 5, 6, 7 and 10.
-    // Wave 1 is unchanged from before (4 enemies, one per edge).
+    // Waves: defined by the current Stage (see stageDef.waves).
     this.wave = 0; // index of the current wave
     this.waveStartPending = false; // no next-wave start scheduled yet
     this.spawnWave(this.wave);
@@ -213,15 +217,17 @@ class Main extends Phaser.Scene {
   }
 
   // Shows the stage-clear dialog: a modal that congratulates the
-  // player for clearing the Stage. It contains a placeholder
-  // "Next Stage" button; there is no next Stage yet, so clicking
-  // it does nothing for now.
-  showStageClearDialog() {
+  // player for clearing the Stage. It contains a "Next Stage"
+  // button that advances to the next Stage (the scene then
+  // restarts from scratch with the next Stage's data).
+  showStageClearDialog(stage) {
     if (this.stageClearDialogVisible) {
       return; // already shown
     }
     const width = this.scale.width;
     const height = this.scale.height;
+    // "stage-1" -> "Stage 1"
+    const stageLabel = stage.id.replace(/^stage-/, "Stage ");
 
     // Dim backdrop over the whole screen.
     this.add
@@ -253,7 +259,7 @@ class Main extends Phaser.Scene {
       .text(
         width / 2,
         height / 2 - 12,
-        "Stage 1 is cleared. The next stage is coming.",
+        `${stageLabel} is cleared. The next stage is coming.`,
         {
           color: "#cccccc",
           fontSize: 20,
@@ -263,8 +269,9 @@ class Main extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(22);
 
-    // Placeholder "Next Stage" button. It is clickable-looking,
-    // but does nothing for now.
+    // "Next Stage" button: advances to the next Stage (the Stage
+    // manager moves the current Stage forward), then restarts
+    // the scene from scratch with the next Stage's data.
     const btnW = 240;
     const btnH = 64;
     const button = this.add
@@ -272,8 +279,14 @@ class Main extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(23)
       .setStrokeStyle(2, 0xaaaaaa);
-    // TODO: start the next Stage here once Stage 2 exists.
     button.setInteractive();
+    button.on("pointerdown", () => {
+      const nextId = getNextStageId();
+      if (nextId !== null) {
+        setCurrentStageId(nextId);
+        this.restartGame();
+      }
+    });
     this.add
       .text(width / 2, height / 2 + 34, "Next Stage", {
         color: "#ffffff",
@@ -287,10 +300,11 @@ class Main extends Phaser.Scene {
   }
 
   // Spawns all enemies for the given wave. Each wave's enemies enter
-  // from the map edges (see waveEdges in waves.js).
+  // from the map edges (see stageWaveEdges in stages/stage.js).
   spawnWave(waveIndex) {
     this.enemies = [];
-    for (const side of waveEdges(waveIndex)) {
+    const count = this.stage.waves[waveIndex];
+    for (const side of stageWaveEdges(count)) {
       this.enemies.push(this.createBandit(side));
     }
   }
@@ -359,26 +373,30 @@ class Main extends Phaser.Scene {
     this.rHeld = this.keys.R.isDown;
 
     // When the current wave's enemies are all gone and there is a
-    // next wave, start it WAVE_DELAY_MS later.
+    // next wave within the current Stage, start it waveDelayMs later.
     if (
       !this.gameOver &&
       this.enemies.length === 0 &&
-      this.wave < WAVE_ENEMY_COUNTS.length - 1 &&
+      this.wave < this.stage.waves.length - 1 &&
       !this.waveStartPending
     ) {
       this.waveStartPending = true;
-      this.time.delayedCall(WAVE_DELAY_MS, () => {
+      this.time.delayedCall(this.stage.waveDelayMs, () => {
         this.waveStartPending = false;
         this.wave += 1;
         this.spawnWave(this.wave);
       });
     }
 
-    // The Stage is cleared when the current wave is the last wave
-    // and its enemies are all gone: show the stage-clear dialog.
+    // The Stage is cleared when its last wave's enemies are all
+    // gone: show the stage-clear dialog.
     // showStageClearDialog is idempotent, so later frames are no-ops.
-    if (!this.gameOver && isStageCleared(this.wave, this.enemies.length)) {
-      this.showStageClearDialog();
+    if (
+      !this.gameOver &&
+      this.enemies.length === 0 &&
+      this.wave === this.stage.waves.length - 1
+    ) {
+      this.showStageClearDialog(this.stage);
     }
 
     // Build the desired direction from the pressed keys and remember it as the facing.

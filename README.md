@@ -5,18 +5,18 @@ player is a red tomato that moves in four directions using **WASD** (arrow
 keys also work). Press **SPACE** to fire bullets, which travel in the
 direction the tomato is currently moving.
 
-The stage is divided into 5 waves: wave 1 has 4 enemies, wave 2 has 5,
-wave 3 has 6, wave 4 has 7 and wave 5 has 10. Each wave's enemies enter
-from the edges of the map (left, right, top, bottom, cycling); each one
-is a green cactus wearing a brown cowboy hat. They chase the tomato.
-A wave is completed once all its enemies are destroyed; the game then
-waits 1 second and starts the next wave.
+Stage 1 is defined in `src/stages/stage-1.js`: it has 5 waves (enemy
+counts 4, 5, 6, 7, 10), waits 1 second between waves, and starts the
+tomato at the center of the game. Each wave's enemies enter from the
+edges of the map (left, right, top, bottom, cycling); each one is a
+green cactus wearing a brown cowboy hat. They chase the tomato.
 
-When the last enemy of the last wave is destroyed, the Stage is
-cleared: a dialog appears, congratulating the player (it says
-"Stage Cleared!") and telling them the next stage is coming. The
-dialog contains a placeholder "Next Stage" button; clicking it does
-nothing for now, because the next Stage is not implemented yet.
+A Stage is cleared when its last wave's enemies are destroyed: a
+dialog appears, congratulating the player (it says "Stage Cleared!"
+and names the cleared Stage). The dialog contains a
+"Next Stage" button; clicking it advances to the next Stage (once
+Stage 2 exists) by restarting the scene from scratch with the next
+Stage's data.
 
 Each enemy can be shot by the tomato's bullets:
 it survives 3 hits and then explodes. If an enemy touches the tomato,
@@ -45,13 +45,22 @@ Other commands:
 ## Files
 
 - `index.html` — Vite entry point; loads the game as an ES module.
-- `src/game.js` — the Phaser game: a desert stage background, a red tomato
+- `src/game.js` — the Phaser game: a desert stage background (from the
+  current Stage's `visuals`), a red tomato
   circle (with a green stem and leaf that follow the player), and WASD/arrow
   key movement with smooth velocity easing. Bullets are fired in the
-  direction the tomato is currently moving.
-- `src/waves.js` — wave definitions: enemy counts per wave (4, 5, 6, 7, 10)
-  and the edges from which each wave's enemies enter; also
-  `isStageCleared`, which tells whether the Stage is cleared.
+  direction the tomato is currently moving. Wave spawning, wave delays
+  and Stage clearing are driven by the current Stage's data.
+- `src/stages/` — the Stage system:
+  - `stage.js` — the Stage contract (`assertStageDefinition`) and the
+    edge layout for a wave of N enemies (edges cycle left, right,
+    top, bottom)
+  - `registry.js` — the Stage manager: registers Stages, tracks the
+    current Stage, and finds the next Stage id
+  - `index.js` — central index: imports each Stage file and registers it
+  - `stage-1.js` — Stage 1's definition: 5 waves (enemy counts 4, 5,
+    6, 7, 10), 1000 ms between waves, tomato starts at the center,
+    stage visuals from `src/stage.js`
 - `src/stage.js` — builds a top-down desert stage (full-screen sand
   ground, mesa hills, dunes, fence, cacti and rocks) as a canvas.
 # tomatohoofgun2d
