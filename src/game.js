@@ -376,11 +376,8 @@ class Main extends Phaser.Scene {
 
     // The Stage is cleared when the current wave is the last wave
     // and its enemies are all gone: show the stage-clear dialog.
-    if (
-      !this.gameOver &&
-      !this.stageClearDialog &&
-      isStageCleared(this.wave, this.enemies.length)
-    ) {
+    // showStageClearDialog is idempotent, so later frames are no-ops.
+    if (!this.gameOver && isStageCleared(this.wave, this.enemies.length)) {
       this.showStageClearDialog();
     }
 
