@@ -115,7 +115,7 @@ class Main extends Phaser.Scene {
     this.rHeld = false; // tracks the R key state for edge detection
 
     // Stage-clear dialog state: shown once the whole Stage is cleared.
-    this.stageClearDialog = false;
+    this.stageClearDialogVisible = false;
 
     // Restart button: hidden during play, shown on game over.
     // A dark rectangle is the clickable button; the label and [R] hint
@@ -217,7 +217,7 @@ class Main extends Phaser.Scene {
   // "Next Stage" button; there is no next Stage yet, so clicking
   // it does nothing for now.
   showStageClearDialog() {
-    if (this.stageClearDialog) {
+    if (this.stageClearDialogVisible) {
       return; // already shown
     }
     const width = this.scale.width;
@@ -283,7 +283,7 @@ class Main extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(24);
 
-    this.stageClearDialog = true;
+    this.stageClearDialogVisible = true;
   }
 
   // Spawns all enemies for the given wave. Each wave's enemies enter
