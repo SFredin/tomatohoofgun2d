@@ -58,8 +58,7 @@ class Main extends Phaser.Scene {
     // Waves: the stage has 5 waves with enemy counts 4, 5, 6, 7 and 10.
     // Wave 1 is unchanged from before (4 enemies, one per edge).
     this.wave = 0; // index of the current wave
-    this.waveStartPending = false; // a next-wave start is already scheduled
-    this.enemies = [];
+    this.waveStartPending = false; // no next-wave start scheduled yet
     this.spawnWave(this.wave);
 
     // Score state: each enemy killed gives 100 points.
@@ -280,6 +279,7 @@ class Main extends Phaser.Scene {
     // When the current wave's enemies are all gone and there is a
     // next wave, start it WAVE_DELAY_MS later.
     if (
+      !this.gameOver &&
       this.enemies.length === 0 &&
       this.wave < WAVE_ENEMY_COUNTS.length - 1 &&
       !this.waveStartPending
