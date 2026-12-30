@@ -12,6 +12,12 @@ is a green cactus wearing a brown cowboy hat. They chase the tomato.
 A wave is completed once all its enemies are destroyed; the game then
 waits 1 second and starts the next wave.
 
+When the last enemy of the last wave is destroyed, the Stage is
+cleared: a dialog appears, congratulating the player (it says
+"Stage Cleared!") and telling them the next stage is coming. The
+dialog contains a placeholder "Next Stage" button; clicking it does
+nothing for now, because the next Stage is not implemented yet.
+
 Each enemy can be shot by the tomato's bullets:
 it survives 3 hits and then explodes. If an enemy touches the tomato,
 the tomato dies and the game is over. A **RESTART** button appears in the
@@ -44,7 +50,8 @@ Other commands:
   key movement with smooth velocity easing. Bullets are fired in the
   direction the tomato is currently moving.
 - `src/waves.js` — wave definitions: enemy counts per wave (4, 5, 6, 7, 10)
-  and the edges from which each wave's enemies enter.
+  and the edges from which each wave's enemies enter; also
+  `isStageCleared`, which tells whether the Stage is cleared.
 - `src/stage.js` — builds a top-down desert stage (full-screen sand
   ground, mesa hills, dunes, fence, cacti and rocks) as a canvas.
 # tomatohoofgun2d

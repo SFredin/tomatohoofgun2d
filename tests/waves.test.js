@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { WAVE_ENEMY_COUNTS, WAVE_DELAY_MS, waveEdges } from "../src/waves.js";
+import {
+  WAVE_ENEMY_COUNTS,
+  WAVE_DELAY_MS,
+  waveEdges,
+  isStageCleared,
+} from "../src/waves.js";
 
 describe("wave configuration", () => {
   it("defines 5 waves with enemy counts 4, 5, 6, 7 and 10", () => {
@@ -33,5 +38,19 @@ describe("waveEdges", () => {
     for (let i = 0; i < WAVE_ENEMY_COUNTS.length; i++) {
       expect(waveEdges(i).length).toBe(WAVE_ENEMY_COUNTS[i]);
     }
+  });
+});
+
+describe("isStageCleared", () => {
+  it("is false while the current wave is not the last wave", () => {
+    expect(isStageCleared(0, 0)).toBe(false);
+  });
+
+  it("is false while enemies of the last wave remain", () => {
+    expect(isStageCleared(WAVE_ENEMY_COUNTS.length - 1, 1)).toBe(false);
+  });
+
+  it("is true when the last wave's enemies are all gone", () => {
+    expect(isStageCleared(WAVE_ENEMY_COUNTS.length - 1, 0)).toBe(true);
   });
 });

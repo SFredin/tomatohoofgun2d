@@ -25,3 +25,12 @@ export function waveEdges(waveIndex) {
   }
   return edges;
 }
+
+// Returns true when the Stage is cleared: the current wave is the
+// last wave and no enemies remain.
+export function isStageCleared(waveIndex, remainingEnemyCount) {
+  return (
+    remainingEnemyCount === 0 &&
+    waveIndex === WAVE_ENEMY_COUNTS.length - 1
+  );
+}

@@ -1,6 +1,11 @@
 import Phaser from "phaser";
 import { createTopDownStage } from "./stage.js";
-import { WAVE_ENEMY_COUNTS, WAVE_DELAY_MS, waveEdges } from "./waves.js";
+import {
+  WAVE_ENEMY_COUNTS,
+  WAVE_DELAY_MS,
+  waveEdges,
+  isStageCleared,
+} from "./waves.js";
 
 // Top-down 2D game: a red tomato that moves in four directions with WASD (arrows also work)
 // and fires in the direction it is currently moving.
@@ -109,6 +114,9 @@ class Main extends Phaser.Scene {
     this.gameOver = false;
     this.rHeld = false; // tracks the R key state for edge detection
 
+    // Stage-clear dialog state: shown once the whole Stage is cleared.
+    this.stageClearDialog = false;
+
     // Restart button: hidden during play, shown on game over.
     // A dark rectangle is the clickable button; the label and [R] hint
     // are drawn on top of it.
@@ -204,6 +212,80 @@ class Main extends Phaser.Scene {
     this.restartHint.setVisible(true);
   }
 
+  // Shows the stage-clear dialog: a modal that congratulates the
+  // player for clearing the Stage. It contains a placeholder
+  // "Next Stage" button; there is no next Stage yet, so clicking
+  // it does nothing for now.
+  showStageClearDialog() {
+    if (this.stageClearDialog) {
+      return; // already shown
+    }
+    const width = this.scale.width;
+    const height = this.scale.height;
+
+    // Dim backdrop over the whole screen.
+    this.add
+      .rectangle(0, 0, width, height, 0x000000)
+      .setOrigin(0, 0)
+      .setDepth(20)
+      .setAlpha(0.6);
+
+    // Dialog panel, centered on the screen (same look as the
+    // restart button).
+    const panelW = 360;
+    const panelH = 190;
+    this.add
+      .rectangle(width / 2, height / 2, panelW, panelH, 0x2d2d2d)
+      .setOrigin(0.5)
+      .setDepth(21)
+      .setStrokeStyle(2, 0xaaaaaa);
+
+    // Title and info texts.
+    this.add
+      .text(width / 2, height / 2 - 56, "Stage Cleared!", {
+        color: "#ffffff",
+        fontSize: 44,
+        fontFamily: "monospace",
+      })
+      .setOrigin(0.5)
+      .setDepth(22);
+    this.add
+      .text(
+        width / 2,
+        height / 2 - 12,
+        "Stage 1 is cleared. The next stage is coming.",
+        {
+          color: "#cccccc",
+          fontSize: 20,
+          fontFamily: "monospace",
+        },
+      )
+      .setOrigin(0.5)
+      .setDepth(22);
+
+    // Placeholder "Next Stage" button. It is clickable-looking,
+    // but does nothing for now.
+    const btnW = 240;
+    const btnH = 64;
+    const button = this.add
+      .rectangle(width / 2, height / 2 + 34, btnW, btnH, 0x333333)
+      .setOrigin(0.5)
+      .setDepth(23)
+      .setStrokeStyle(2, 0xaaaaaa);
+    // TODO: start the next Stage here once Stage 2 exists.
+    button.setInteractive();
+    this.add
+      .text(width / 2, height / 2 + 34, "Next Stage", {
+        color: "#ffffff",
+        fontSize: 28,
+        fontFamily: "monospace",
+      })
+      .setOrigin(0.5)
+      .setDepth(24);
+
+    this.stageClearDialog = true;
+  }
+
   // Spawns all enemies for the given wave. Each wave's enemies enter
   // from the map edges (see waveEdges in waves.js).
   spawnWave(waveIndex) {
@@ -290,6 +372,16 @@ class Main extends Phaser.Scene {
         this.wave += 1;
         this.spawnWave(this.wave);
       });
+    }
+
+    // The Stage is cleared when the current wave is the last wave
+    // and its enemies are all gone: show the stage-clear dialog.
+    if (
+      !this.gameOver &&
+      !this.stageClearDialog &&
+      isStageCleared(this.wave, this.enemies.length)
+    ) {
+      this.showStageClearDialog();
     }
 
     // Build the desired direction from the pressed keys and remember it as the facing.
