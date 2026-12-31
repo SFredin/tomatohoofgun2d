@@ -66,11 +66,23 @@ describe("stage-1 definition", () => {
 });
 
 describe("stage-2 definition", () => {
-  it("duplicates stage-1 (waves, waveDelayMs, playerStart and visuals)", () => {
-    expect(stage2.waves).toEqual(stage1.waves);
-    expect(stage2.waveDelayMs).toBe(stage1.waveDelayMs);
-    expect(stage2.playerStart).toEqual(stage1.playerStart);
-    expect(stage2.visuals).toBe(stage1.visuals);
+  it("has stage-1's waves plus a sixth wave with a single boss", () => {
+    expect(stage2.waves).toEqual([
+      4,
+      5,
+      6,
+      7,
+      10,
+      { count: 1, type: "boss", health: 30, scale: 5, speed: 60 },
+    ]);
+  });
+
+  it("starts at the center of the game", () => {
+    expect(stage2.playerStart).toEqual({ x: 0.5, y: 0.5 });
+  });
+
+  it("uses the top-down stage canvas builder as visuals", () => {
+    expect(stage2.visuals).toBe(createTopDownStage);
   });
 
   it("has id stage-2", () => {

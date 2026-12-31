@@ -40,6 +40,74 @@ describe("assertStageDefinition", () => {
     expect(() => assertStageDefinition(bad)).toThrow(TypeError);
   });
 
+  it("rejects a Wave entry that is not a number or object", () => {
+    for (const bad of [null, [1], "5", {}]) {
+      const stage = { ...validStage, waves: [4, bad] };
+      expect(() => assertStageDefinition(stage)).toThrow(TypeError);
+    }
+  });
+
+  it("accepts a Wave entry object that describes a boss wave", () => {
+    const stage = {
+      ...validStage,
+      waves: [4, { count: 1, type: "boss", health: 30, scale: 5, speed: 60 }],
+    };
+    expect(() => assertStageDefinition(stage)).not.toThrow();
+  });
+
+  it("rejects a Wave entry object without count", () => {
+    const stage = {
+      ...validStage,
+      waves: [{ type: "boss", health: 30, scale: 5, speed: 60 }],
+    };
+    expect(() => assertStageDefinition(stage)).toThrow(TypeError);
+  });
+
+  it("rejects a Wave entry object with a non-positive count", () => {
+    const stage = {
+      ...validStage,
+      waves: [{ count: 0, type: "boss", health: 30, scale: 5, speed: 60 }],
+    };
+    expect(() => assertStageDefinition(stage)).toThrow(TypeError);
+  });
+
+  it("rejects a Wave entry object with an unknown enemy type", () => {
+    const stage = { ...validStage, waves: [{ count: 1, type: "cactus" }] };
+    expect(() => assertStageDefinition(stage)).toThrow(TypeError);
+  });
+
+  it("rejects a boss Wave entry without health", () => {
+    const stage = {
+      ...validStage,
+      waves: [{ count: 1, type: "boss", scale: 5, speed: 60 }],
+    };
+    expect(() => assertStageDefinition(stage)).toThrow(TypeError);
+  });
+
+  it("rejects a boss Wave entry with a non-positive health", () => {
+    const stage = {
+      ...validStage,
+      waves: [{ count: 1, type: "boss", health: 0, scale: 5, speed: 60 }],
+    };
+    expect(() => assertStageDefinition(stage)).toThrow(TypeError);
+  });
+
+  it("rejects a boss Wave entry with a non-positive scale", () => {
+    const stage = {
+      ...validStage,
+      waves: [{ count: 1, type: "boss", health: 30, scale: 0, speed: 60 }],
+    };
+    expect(() => assertStageDefinition(stage)).toThrow(TypeError);
+  });
+
+  it("rejects a boss Wave entry with a non-positive speed", () => {
+    const stage = {
+      ...validStage,
+      waves: [{ count: 1, type: "boss", health: 30, scale: 5, speed: 0 }],
+    };
+    expect(() => assertStageDefinition(stage)).toThrow(TypeError);
+  });
+
   it("rejects waveDelayMs that is not a positive number", () => {
     const bad = { ...validStage, waveDelayMs: 0 };
     expect(() => assertStageDefinition(bad)).toThrow(TypeError);

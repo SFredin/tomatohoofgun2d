@@ -11,9 +11,10 @@ tomato at the center of the game. Each wave's enemies enter from the
 edges of the map (left, right, top, bottom, cycling); each one is a
 green cactus wearing a brown cowboy hat. They chase the tomato.
 
-Stage 2 is defined in `src/stages/stage-2.js`: for now it is a
-duplicate of Stage 1 (same waves, wave delay, tomato start and stage
-visuals). Each Stage is self-contained: its own file under
+Stage 2 is defined in `src/stages/stage-2.js`: it has Stage 1's waves
+plus a sixth wave with a single boss — a mega-cactus, 5x the size of a
+normal cactus, needing 30 hits to kill, moving slowly (60 px/s).
+Each Stage is self-contained: its own file under
 `src/stages/`, registered via the central index.
 
 A Stage is cleared when its last wave's enemies are destroyed: a
@@ -22,8 +23,9 @@ and names the cleared Stage). The dialog contains a
 "Next Stage" button; clicking it advances to the next Stage by
 restarting the scene from scratch with the next Stage's data.
 
-Each enemy can be shot by the tomato's bullets:
-it survives 3 hits and then explodes. If an enemy touches the tomato,
+Each regular enemy can be shot by the tomato's bullets:
+it survives 3 hits and then explodes. A boss (Stage 2's sixth wave)
+survives 30 hits instead. If an enemy touches the tomato,
 the tomato dies and the game is over. A **RESTART** button appears in the
 middle of the screen (a dark button labeled "RESTART" with a `[R]`
 hint); clicking it or pressing **R** instantly reloads the game (stage,
@@ -61,15 +63,18 @@ Other commands:
 - `src/stages/` — the Stage system:
   - `stage.js` — the Stage contract (`assertStageDefinition`) and the
     edge layout for a wave of N enemies (edges cycle left, right,
-    top, bottom)
+    top, bottom). A wave entry is either a number (the count of
+    regular cacti) or an object naming an enemy type (e.g. a boss
+    wave: `{ count: 1, type: "boss", health: 30, scale: 5, speed: 60 }`)
   - `registry.js` — the Stage manager: registers Stages, tracks the
     current Stage, and finds the next Stage id
   - `index.js` — central index: imports each Stage file and registers it
   - `stage-1.js` — Stage 1's definition: 5 waves (enemy counts 4, 5,
     6, 7, 10), 1000 ms between waves, tomato starts at the center,
     stage visuals from `src/stage.js`
-  - `stage-2.js` — Stage 2's definition: a duplicate of Stage 1 for
-    now (same waves, waveDelayMs, playerStart and visuals)
+  - `stage-2.js` — Stage 2's definition: Stage 1's waves plus a
+    sixth wave with a single boss (mega-cactus: 5x size, 30 hits,
+    slow speed 60 px/s)
 - `src/stage.js` — builds a top-down desert stage (full-screen sand
   ground, mesa hills, dunes, fence, cacti and rocks) as a canvas.
 # tomatohoofgun2d

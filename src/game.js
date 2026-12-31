@@ -8,6 +8,14 @@ import {
 import { stageWaveEdges } from "./stages/stage.js";
 import { getScore, addScore, resetScore } from "./score.js";
 
+// Bullet and tomato radii, and the base bounding radius of a normal
+// cactus. An enemy's bounding radius is its radius; the bullet-hit
+// check uses BULLET_RADIUS + radius and the tomato-touch check uses
+// TOMATO_RADIUS + radius.
+const BULLET_RADIUS = 8;
+const TOMATO_RADIUS = 24;
+const BASE_ENEMY_RADIUS = 37;
+
 // Top-down 2D game: a red tomato that moves in four directions with WASD (arrows also work)
 // and fires in the direction it is currently moving.
 
@@ -63,8 +71,8 @@ class Main extends Phaser.Scene {
     // Keep the player inside the world.
     this.physics.world.setBounds(0, 0, width, height);
 
-    // Bandit cactuses: enemies that enter from the edges of the map
-    // and chase the tomato.
+    // Enemies: they enter from the edges of the map and chase the
+    // tomato (regular cactuses and bosses).
     this.enemySpeed = 120; // pixels per second
     // Waves: defined by the current Stage (see stageDef.waves).
     this.wave = 0; // index of the current wave
@@ -312,50 +320,112 @@ class Main extends Phaser.Scene {
 
   // Spawns all enemies for the given wave. Each wave's enemies enter
   // from the map edges (see stageWaveEdges in stages/stage.js).
+  // A Wave entry is either a number (count of regular cacti) or an
+  // object describing a boss Wave (e.g. { count: 1, type: "boss", ... }).
   spawnWave(waveIndex) {
     this.enemies = [];
-    const count = this.stage.waves[waveIndex];
+    const wave = this.stage.waves[waveIndex];
+    const isBossWave = typeof wave === "object";
+    const count = isBossWave ? wave.count : wave;
     for (const side of stageWaveEdges(count)) {
-      this.enemies.push(this.createBandit(side));
+      this.enemies.push(
+        isBossWave ? this.createBoss(side, wave) : this.createBandit(side),
+      );
     }
+  }
+
+  // Returns the spawn position for an enemy entering from the given
+  // edge. `scale` is the enemy's visual scale (1 for regular cacti,
+  // larger for bosses) so the position keeps the enemy on screen.
+  positionFromSide(side, scale = 1) {
+    const width = this.scale.width;
+    const height = this.scale.height;
+    // A cactus's visual top is at y - 72 * scale (the dome) and its
+    // visual bottom is at y + 24 * scale (the columns).
+    const minY = 72 * scale;
+    const maxY = height - 24 * scale;
+    if (side === "left") {
+      return { x: 0, y: minY + Math.random() * (maxY - minY) };
+    }
+    if (side === "right") {
+      return { x: width, y: minY + Math.random() * (maxY - minY) };
+    }
+    // On the top/bottom edges the enemy hangs off the edge; keep
+    // its horizontal extent (x +/- 16 * scale) inside the world.
+    const minX = 16 * scale;
+    const maxX = width - minX;
+    if (side === "top") {
+      return { x: minX + Math.random() * (maxX - minX), y: 0 };
+    }
+    return { x: minX + Math.random() * (maxX - minX), y: height };
+  }
+
+  // Creates the cactus visual parts (three green columns plus a
+  // cowboy hat) around the anchor (x, y), scaled by the given scale.
+  // Parts are stored with offsets relative to the anchor point.
+  createCactusParts(x, y, scale) {
+    const parts = [];
+    // Three green cactus columns.
+    for (let i = -1; i <= 1; i++) {
+      const col = this.add.rectangle(
+        x + i * 12 * scale,
+        y - 20 * scale,
+        8 * scale,
+        44 * scale,
+        0x3e7d3a,
+      );
+      parts.push({ obj: col, ox: i * 12 * scale, oy: -20 * scale });
+    }
+    // Cowboy hat: a wide brim and a dome on top of the cactus.
+    const brim = this.add.rectangle(
+      x,
+      y - 48 * scale,
+      24 * scale,
+      8 * scale,
+      0xb5651d,
+    );
+    parts.push({ obj: brim, ox: 0, oy: -48 * scale });
+    const dome = this.add.rectangle(
+      x,
+      y - 58 * scale,
+      12 * scale,
+      14 * scale,
+      0xb5651d,
+    );
+    parts.push({ obj: dome, ox: 0, oy: -58 * scale });
+    return parts;
   }
 
   // Creates a bandit cactus at the given map edge and returns its update state.
   // The cactus is drawn as green columns plus a cowboy hat (brown brim and dome).
   // The enemy does not move on its own: update() makes it chase the tomato.
   createBandit(side) {
-    const width = this.scale.width;
-    const height = this.scale.height;
-    let x;
-    let y;
-    if (side === "left") {
-      x = 0;
-      y = Math.random() * (height - 60);
-    } else if (side === "right") {
-      x = width;
-      y = Math.random() * (height - 60);
-    } else if (side === "top") {
-      x = Math.random() * (width - 60);
-      y = 0;
-    } else {
-      x = Math.random() * (width - 60);
-      y = height;
-    }
+    const { x, y } = this.positionFromSide(side);
+    const parts = this.createCactusParts(x, y, 1);
+    return {
+      x,
+      y,
+      parts,
+      health: 3,
+      speed: this.enemySpeed,
+      radius: BASE_ENEMY_RADIUS,
+    };
+  }
 
-    // Visual parts, stored with offsets relative to the enemy's anchor point.
-    const parts = [];
-    // Three green cactus columns.
-    for (let i = -1; i <= 1; i++) {
-      const col = this.add.rectangle(x + i * 12, y - 20, 8, 44, 0x3e7d3a);
-      parts.push({ obj: col, ox: i * 12, oy: -20 });
-    }
-    // Cowboy hat: a wide brim and a dome on top of the cactus.
-    const brim = this.add.rectangle(x, y - 48, 24, 8, 0xb5651d);
-    const dome = this.add.rectangle(x, y - 58, 12, 14, 0xb5651d);
-    parts.push({ obj: brim, ox: 0, oy: -48 });
-    parts.push({ obj: dome, ox: 0, oy: -58 });
-
-    return { x, y, parts, health: 3 };
+  // Creates a boss (mega-cactus) at the given map edge from its wave
+  // entry spec (health, scale, speed). The boss is drawn scaled by
+  // spec.scale, needs spec.health hits, and moves at spec.speed.
+  createBoss(side, spec) {
+    const { x, y } = this.positionFromSide(side, spec.scale);
+    const parts = this.createCactusParts(x, y, spec.scale);
+    return {
+      x,
+      y,
+      parts,
+      health: spec.health,
+      speed: spec.speed,
+      radius: BASE_ENEMY_RADIUS * spec.scale,
+    };
   }
 
   fire() {
@@ -439,7 +509,8 @@ class Main extends Phaser.Scene {
     this.spaceHeld = this.keys.SPACE.isDown;
 
     // Clean up bullets that have left the world, and consume bullets
-    // that hit an enemy (each enemy survives 3 hits, then explodes).
+    // that hit an enemy (a regular cactus survives 3 hits, a boss
+    // survives its health, then it explodes).
     if (this.bullets.length > 0) {
       this.bullets = this.bullets.filter((b) => {
         const p = b.body ? b.body.position : b.position;
@@ -454,8 +525,10 @@ class Main extends Phaser.Scene {
         }
         for (let i = this.enemies.length - 1; i >= 0; i--) {
           const e = this.enemies[i];
-          // Bullet radius (8) + enemy bounding radius (~37).
-          if (Math.hypot(p.x - e.x, p.y - e.y) < 45) {
+          // Bullet radius + the enemy's bounding radius.
+          if (
+            Math.hypot(p.x - e.x, p.y - e.y) < BULLET_RADIUS + e.radius
+          ) {
             b.destroy();
             e.health -= 1;
             if (e.health <= 0) {
@@ -469,17 +542,20 @@ class Main extends Phaser.Scene {
     }
 
     // Enemies touching the tomato kill it.
-    // (enemy bounding radius ~37 + tomato radius 24)
+    // (tomato radius + the enemy's bounding radius)
     if (!this.gameOver && this.player) {
       for (const e of this.enemies) {
-        if (Math.hypot(this.player.x - e.x, this.player.y - e.y) < 61) {
+        if (
+          Math.hypot(this.player.x - e.x, this.player.y - e.y) <
+          TOMATO_RADIUS + e.radius
+        ) {
           this.killPlayer();
           break;
         }
       }
     }
 
-    // Move the bandit cactuses: they home in on the tomato.
+    // Move the enemies: they home in on the tomato.
     const dt = this.time.delta || 1 / 60;
     for (const enemy of this.enemies) {
       if (this.player && !this.gameOver) {
@@ -487,8 +563,8 @@ class Main extends Phaser.Scene {
         const dx = this.player.x - enemy.x;
         const dy = this.player.y - enemy.y;
         const len = Math.hypot(dx, dy) || 1;
-        enemy.x += (dx / len) * this.enemySpeed * dt;
-        enemy.y += (dy / len) * this.enemySpeed * dt;
+        enemy.x += (dx / len) * enemy.speed * dt;
+        enemy.y += (dy / len) * enemy.speed * dt;
       }
       // Keep the enemy inside the world bounds.
       if (enemy.x < 0) enemy.x = 0;
