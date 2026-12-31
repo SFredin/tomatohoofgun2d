@@ -31,6 +31,9 @@ tomato and enemies are recreated from scratch).
 
 A **Score: N** counter is shown in the bottom-left corner during play;
 each enemy killed adds 100 points to it.
+The score is tracked across Stages: advancing to the next Stage keeps
+the score, while a full restart (the RESTART button or **R**) resets
+it to 0.
 
 ## Run it
 

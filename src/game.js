@@ -6,6 +6,7 @@ import {
   getNextStageId,
 } from "./stages/index.js";
 import { stageWaveEdges } from "./stages/stage.js";
+import { getScore, addScore, resetScore } from "./score.js";
 
 // Top-down 2D game: a red tomato that moves in four directions with WASD (arrows also work)
 // and fires in the direction it is currently moving.
@@ -71,11 +72,14 @@ class Main extends Phaser.Scene {
     this.spawnWave(this.wave);
 
     // Score state: each enemy killed gives 100 points.
-    this.score = 0;
+    // The score is kept in the score module so it survives scene
+    // restarts (i.e. when advancing to the next Stage). A full game
+    // restart resets it (see restartGame).
+    this.score = getScore();
     // Score counter in the bottom-left corner of the game screen.
     // Origin (0, 1) anchors the text's bottom-left corner at (24, height - 24).
     this.scoreText = this.add
-      .text(24, height - 24, "Score: 0", {
+      .text(24, height - 24, "Score: " + this.score, {
         color: "#ffffff",
         fontSize: 24,
         fontFamily: "monospace",
@@ -171,7 +175,13 @@ class Main extends Phaser.Scene {
 
   // Instantly reloads the game: restart the scene, which re-runs create()
   // and rebuilds the stage, tomato, enemies and state from scratch.
-  restartGame() {
+  // By default the score is reset (a full restart starts a new game).
+  // Pass { resetScore: false } to keep the current score, e.g. when
+  // advancing to the next Stage.
+  restartGame(options = {}) {
+    if (options.resetScore !== false) {
+      resetScore();
+    }
     this.scene.restart();
   }
 
@@ -186,7 +196,7 @@ class Main extends Phaser.Scene {
       this.enemies.splice(idx, 1);
     }
     // Award the kill: 100 points per enemy.
-    this.score = (this.score || 0) + 100;
+    this.score = addScore(100);
     if (this.scoreText) {
       this.scoreText.setText('Score: ' + this.score);
     }
@@ -284,7 +294,8 @@ class Main extends Phaser.Scene {
       const nextId = getNextStageId();
       if (nextId !== null) {
         setCurrentStageId(nextId);
-        this.restartGame();
+        // Keep the score when advancing to the next Stage.
+        this.restartGame({ resetScore: false });
       }
     });
     this.add
