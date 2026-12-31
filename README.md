@@ -11,12 +11,16 @@ tomato at the center of the game. Each wave's enemies enter from the
 edges of the map (left, right, top, bottom, cycling); each one is a
 green cactus wearing a brown cowboy hat. They chase the tomato.
 
+Stage 2 is defined in `src/stages/stage-2.js`: for now it is a
+duplicate of Stage 1 (same waves, wave delay, tomato start and stage
+visuals). Each Stage is self-contained: its own file under
+`src/stages/`, registered via the central index.
+
 A Stage is cleared when its last wave's enemies are destroyed: a
 dialog appears, congratulating the player (it says "Stage Cleared!"
 and names the cleared Stage). The dialog contains a
-"Next Stage" button; clicking it advances to the next Stage (once
-Stage 2 exists) by restarting the scene from scratch with the next
-Stage's data.
+"Next Stage" button; clicking it advances to the next Stage by
+restarting the scene from scratch with the next Stage's data.
 
 Each enemy can be shot by the tomato's bullets:
 it survives 3 hits and then explodes. If an enemy touches the tomato,
@@ -61,6 +65,8 @@ Other commands:
   - `stage-1.js` — Stage 1's definition: 5 waves (enemy counts 4, 5,
     6, 7, 10), 1000 ms between waves, tomato starts at the center,
     stage visuals from `src/stage.js`
+  - `stage-2.js` — Stage 2's definition: a duplicate of Stage 1 for
+    now (same waves, waveDelayMs, playerStart and visuals)
 - `src/stage.js` — builds a top-down desert stage (full-screen sand
   ground, mesa hills, dunes, fence, cacti and rocks) as a canvas.
 # tomatohoofgun2d

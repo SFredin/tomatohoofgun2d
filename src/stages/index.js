@@ -5,8 +5,10 @@
 
 import { registerStage } from "./registry.js";
 import { stage1 } from "./stage-1.js";
+import { stage2 } from "./stage-2.js";
 
 registerStage(stage1.id, stage1);
+registerStage(stage2.id, stage2);
 
 export {
   registerStage,
